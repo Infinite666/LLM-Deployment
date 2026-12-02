@@ -3,11 +3,12 @@ set -e
 
 unset http_proxy https_proxy ftp_proxy
 
+# For model MiniMax-M2.5-w8a8-QuaRot
 # Configure these values for the current host.
-MODEL_PATH="${MODEL_PATH:-/models/MiniMax-M2.7-w8a8-QuaRot}"
-EAGLE_PATH="${EAGLE_PATH:-/models/Eagle3}"
-LOCAL_IP="${LOCAL_IP:-<CURRENT_NODE_IP>}"
-NIC_NAME="${NIC_NAME:-<CURRENT_NODE_NIC>}"
+: "${LOCAL_IP:?Set LOCAL_IP before running}"
+: "${NIC_NAME:?Set NIC_NAME before running}"
+: "${MODEL_PATH:?Set MODEL_PATH before running}"
+: "${EAGLE_PATH:?Set EAGLE_PATH before running}"
 SERVICE_PORT="${SERVICE_PORT:-7100}"
 KV_PORT="${KV_PORT:-56900}"
 
@@ -40,7 +41,7 @@ vllm serve "$MODEL_PATH" \
     --tensor-parallel-size 8 \
     --enable-expert-parallel \
     --served-model-name minimax \
-    --max-model-len 200000 \
+    --max-model-len 196608 \
     --max-num-batched-tokens 16384 \
     --max-num-seqs 16 \
     --trust-remote-code \
@@ -49,7 +50,7 @@ vllm serve "$MODEL_PATH" \
     --quantization ascend \
     --async-scheduling \
     --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}' \
-    --speculative_config '{"method": "eagle3", "model": '"$EAGLE_PATH"', "num_speculative_tokens": 3}' \
+    --speculative_config '{"method": "eagle3", "model": "'"$EAGLE_PATH"'", "num_speculative_tokens": 3}' \
     --additional-config '{"enable_cpu_binding":true}' \
     --kv-transfer-config \
         '{"kv_connector": "MooncakeConnectorV1",
