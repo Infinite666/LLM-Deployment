@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -e
+
+unset http_proxy https_proxy ftp_proxy
+
+# Configure these values for the current host.
+MODEL_PATH="${MODEL_PATH:-/models/MiniMax-M2.7-w8a8-QuaRot}"
+EAGLE_PATH="${EAGLE_PATH:-/models/Eagle3}"
+LOCAL_IP="${LOCAL_IP:-<CURRENT_NODE_IP>}"
+NIC_NAME="${NIC_NAME:-<CURRENT_NODE_NIC>}"
+SERVICE_PORT="${SERVICE_PORT:-7000}"
+KV_PORT="${KV_PORT:-35880}"
+
+export HCCL_IF_IP="$LOCAL_IP"
+export GLOO_SOCKET_IFNAME="$NIC_NAME"
+export TP_SOCKET_IFNAME="$NIC_NAME"
+export HCCL_SOCKET_IFNAME="$NIC_NAME"
+
+export HCCL_BUFFSIZE=1024
+export HCCL_OP_EXPANSION_MODE="AIV"
+export PYTORCH_NPU_ALLOC_CONF=expandable_segments:True
+export OMP_NUM_THREADS=1
+echo performance | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
+sysctl -w vm.swappiness=0
+sysctl -w kernel.numa_balancing=0
+sysctl kernel.sched_migration_cost_ns=50000
+export LD_PRELOAD=/usr/lib/aarch64-linux-gnu/libjemalloc.so.2:$LD_PRELOAD
+export LD_LIBRARY_PATH=/usr/local/Ascend/ascend-toolkit/latest/python/site-packages/mooncake:$LD_LIBRARY_PATH
+
+export TASK_QUEUE_ENABLE=1
+export VLLM_ASCEND_ENABLE_FLASHCOMM1=1
+export VLLM_ASCEND_ENABLE_FUSED_MC2=1
+export PYTHONHASHSEED=0
+
+export ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
+
+vllm serve "$MODEL_PATH" \
+    --host 0.0.0.0 \
+    --port "$SERVICE_PORT" \
+    --tensor-parallel-size 8 \
+    --enable-expert-parallel \
+    --served-model-name minimax \
+    --max-model-len 200000 \
+    --max-num-batched-tokens 16384 \
+    --max-num-seqs 64 \
+    --trust-remote-code \
+    --gpu-memory-utilization 0.85 \
+    --quantization ascend \
+    --enforce-eager \
+    --speculative_config '{"method": "eagle3", "model": '"$EAGLE_PATH"', "num_speculative_tokens": 1}' \
+    --additional-config '{"enable_cpu_binding":true}' \
+    --kv-transfer-config \
+        '{"kv_connector": "MooncakeConnectorV1",
+        "kv_role": "kv_producer",
+        "kv_port": '"$KV_PORT"',
+        "engine_id": "0",
+        "kv_connector_extra_config": {
+             "use_ascend_direct": true,
+             "prefill": {"tp_size": 8},
+             "decode":  {"tp_size": 8}
+        }}'
