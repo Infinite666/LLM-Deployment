@@ -45,6 +45,6 @@ vllm serve "$MODEL_PATH" \
         "kv_connector_module_path": "ucm.integration.vllm.ucm_connector",
         "kv_role": "kv_both",
         "kv_connector_extra_config": {
-            "UCM_CONFIG_FILE": <YOUR_UCM_PATH>/examples/ucm_config_asu.yaml"
+            "UCM_CONFIG_FILE": "<YOUR_UCM_PATH>/examples/ucm_config_asu.yaml"
         }
     }'
