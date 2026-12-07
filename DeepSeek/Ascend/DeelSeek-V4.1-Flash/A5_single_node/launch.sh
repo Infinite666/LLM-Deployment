@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Replace <YOUR_MODEL_PATH> with the actual path recorded in [Section 3.1](#31-model-weight).
+# Replace <YOUR_MODEL_PATH> with the actual path
 MODEL_PATH="<YOUR_MODEL_PATH>"
 
 export VLLM_USE_V2_MODEL_RUNNER=1
