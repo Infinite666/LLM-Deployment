@@ -5,7 +5,7 @@ set -e
 : "${LOCAL_IP:?Set LOCAL_IP before running}"
 
 python launch_online_dp.py \
-    --template ./run_prefill_dp_template.sh \
+    --template ./run_prefill_template.sh \
     --dp-size 2 \
     --tp-size 1 \
     --pcp-size 4 \
