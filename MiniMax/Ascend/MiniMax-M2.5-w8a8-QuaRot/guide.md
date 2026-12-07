@@ -94,6 +94,17 @@ bash launch_with_ucm.sh
 | `MAX_BATCHED_TOKENS` | `--max-num-batched-tokens` | 16384 |
 | `MAX_NUM_SEQS` | `--max-num-seqs` | 16 |
 | `GPU_MEMORY_UTILIZATION` | `--gpu-memory-utilization` | 0.85 |
+| `SEED` | `--seed` | 1024 |
+| `LOAD_THREADS` | `--model-loader-extra-config` 中的 `num_threads` | 16 |
+| `EXECUTION_MODE` | `--enforce-eager` 或 `--compilation-config` | `EAGER` |
+
+默认使用 16 个线程加载权重。设置 `LOAD_THREADS=0` 可恢复框架默认加载方式。多线程加载使用默认的 lazy 策略，若需指定其他 safetensors 加载策略，请先设置 `LOAD_THREADS=0`。
+
+默认使用 Eager 模式。基础推理跑通后，可用以下命令单独测试解码图模式。普通模式和 UCM 模式都保持 TP8、DP1，不启用 FlashComm1 或 EAGLE3，无需额外下载草稿模型。
+
+```Bash
+EXECUTION_MODE=FULL_DECODE_ONLY bash launch.sh
+```
 
 两个入口都会将追加参数传给 `vllm serve`。例如，设置好上述模型和 UCM 路径后，可临时调整端口和上下文长度，并在当前 vLLM 版本支持时启用 MiniMax 推理解析器。
 
