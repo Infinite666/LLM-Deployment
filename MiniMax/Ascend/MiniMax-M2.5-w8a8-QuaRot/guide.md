@@ -68,7 +68,7 @@ bash run_proxy.sh
 
 ## A5 单机部署
 
-以下脚本在单节点上同时执行 Prefill 和 Decode，使用 TP8、EP8 和 Ascend W8A8 量化，无需 EAGLE 权重或 PD Proxy。参数参考本项目的 MiniMax A2 配置及 DeepSeek A5 单机配置，**尚未在 A5 上验证**；请确认安装的 CANN、vLLM 和 vLLM-Ascend 版本支持 A5、该权重及所选参数，并根据显存和业务需求调整上下文长度、并发数等配置。
+以下脚本在单节点上同时执行 Prefill 和 Decode，无需 EAGLE 权重或 PD Proxy。普通模式和 UCM 模式均使用 TP8 和 Ascend W8A8 量化，默认关闭专家并行（EP）。参数参考本项目的 MiniMax A2 配置及 DeepSeek A5 单机配置，**尚未在 A5 上验证**。请确认安装的 CANN、vLLM 和 vLLM-Ascend 版本支持 A5、该权重及所选参数，并根据显存和业务需求调整上下文长度、并发数等配置。
 
 进入 `A5_single_node` 目录后，不使用 UCM：
 

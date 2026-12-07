@@ -19,7 +19,6 @@ exec vllm serve "$MODEL_PATH" \
     --served-model-name minimax \
     --data-parallel-size 1 \
     --tensor-parallel-size 8 \
-    --enable-expert-parallel \
     --max-model-len "${MAX_MODEL_LEN:-196608}" \
     --max-num-batched-tokens "${MAX_BATCHED_TOKENS:-16384}" \
     --max-num-seqs "${MAX_NUM_SEQS:-16}" \
