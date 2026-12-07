@@ -12,6 +12,8 @@ https://www\.modelscope\.cn/models/vllm\-ascend/MiniMax\-M2\.5\-eagle\-model\-03
 
 ## 环境信息
 
+### A2 双机 PD 分离
+
 - 2 × Atlas 800I A2 \(64GB × 8\)
 
 - vllm\-ascend: v0\.30\.0
@@ -63,3 +65,26 @@ export VLLM_ASCEND_DIR="<VLLM_ASCEND_DIR>"
 
 bash run_proxy.sh
 ```
+
+## A5 单机部署
+
+以下脚本在单节点上同时执行 Prefill 和 Decode，使用 TP8、EP8 和 Ascend W8A8 量化，无需 EAGLE 权重或 PD Proxy。参数参考本项目的 MiniMax A2 配置及 DeepSeek A5 单机配置，**尚未在 A5 上验证**；请确认安装的 CANN、vLLM 和 vLLM-Ascend 版本支持 A5、该权重及所选参数，并根据显存和业务需求调整上下文长度、并发数等配置。
+
+进入 `A5_single_node` 目录后，不使用 UCM：
+
+```Bash
+export MODEL_PATH="<MODEL_PATH>"
+bash launch.sh
+```
+
+使用 UCM：
+
+```Bash
+export MODEL_PATH="<MODEL_PATH>"
+export UCM_CONFIG_FILE="<UCM_CONFIG_FILE>"
+bash launch_with_ucm.sh
+```
+
+UCM 方式需要预先安装与 vLLM、vLLM-Ascend 和 A5 兼容的 UCM，并准备可读的 UCM YAML 配置及其存储后端。脚本启用 UCM patch 和前缀缓存；配置格式和环境要求参见 [UCM MiniMax 部署指南](https://ucm.readthedocs.io/en/v0.10.0/user-guide/model-tour/minimax/)。该指南的示例针对 M2.7 和 A2，不能视为本配置已验证。
+
+服务默认监听 `0.0.0.0:8000`，模型名为 `minimax`。启动后可通过 `curl --fail http://127.0.0.1:8000/health` 和 `curl --fail http://127.0.0.1:8000/v1/models` 检查服务。这些检查不能证明 UCM 缓存生效；请按照 [UCM 缓存验证指南](https://ucm.readthedocs.io/en/v0.10.0/user-guide/observability/verify-cache/)检查外部缓存命中与加载。
