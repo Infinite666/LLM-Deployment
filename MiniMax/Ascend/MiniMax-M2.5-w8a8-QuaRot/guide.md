@@ -85,6 +85,25 @@ export UCM_CONFIG_FILE="<UCM_CONFIG_FILE>"
 bash launch_with_ucm.sh
 ```
 
+两个入口都支持以下环境变量，未设置或值为空时使用默认值。
+
+| 环境变量 | vLLM 参数 | 默认值 |
+|---|---|---|
+| `SERVICE_PORT` | `--port` | 8000 |
+| `MAX_MODEL_LEN` | `--max-model-len` | 196608 |
+| `MAX_BATCHED_TOKENS` | `--max-num-batched-tokens` | 16384 |
+| `MAX_NUM_SEQS` | `--max-num-seqs` | 16 |
+| `GPU_MEMORY_UTILIZATION` | `--gpu-memory-utilization` | 0.85 |
+
+两个入口都会将追加参数传给 `vllm serve`。例如，设置好上述模型和 UCM 路径后，可临时调整端口和上下文长度，并在当前 vLLM 版本支持时启用 MiniMax 推理解析器。
+
+```Bash
+SERVICE_PORT=8010 MAX_MODEL_LEN=32768 bash launch_with_ucm.sh \
+    --reasoning-parser minimax_m2
+```
+
+使用自定义端口时，下面的健康检查也要使用相同端口。
+
 UCM 方式需要预先安装与 vLLM、vLLM-Ascend 和 A5 兼容的 UCM，并准备可读的 UCM YAML 配置及其存储后端。脚本启用 UCM patch 和前缀缓存；配置格式和环境要求参见 [UCM MiniMax 部署指南](https://ucm.readthedocs.io/en/v0.10.0/user-guide/model-tour/minimax/)。该指南的示例针对 M2.7 和 A2，不能视为本配置已验证。
 
 服务默认监听 `0.0.0.0:8000`，模型名为 `minimax`。启动后可通过 `curl --fail http://127.0.0.1:8000/health` 和 `curl --fail http://127.0.0.1:8000/v1/models` 检查服务。这些检查不能证明 UCM 缓存生效；请按照 [UCM 缓存验证指南](https://ucm.readthedocs.io/en/v0.10.0/user-guide/observability/verify-cache/)检查外部缓存命中与加载。

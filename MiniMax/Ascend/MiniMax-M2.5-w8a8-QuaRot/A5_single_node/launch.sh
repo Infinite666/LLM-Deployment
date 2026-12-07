@@ -15,15 +15,15 @@ export PYTORCH_NPU_ALLOC_CONF=expandable_segments:True
 
 exec vllm serve "$MODEL_PATH" \
     --host 0.0.0.0 \
-    --port 8000 \
+    --port "${SERVICE_PORT:-8000}" \
     --served-model-name minimax \
     --data-parallel-size 1 \
     --tensor-parallel-size 8 \
     --enable-expert-parallel \
-    --max-model-len 196608 \
-    --max-num-batched-tokens 16384 \
-    --max-num-seqs 16 \
-    --gpu-memory-utilization 0.85 \
+    --max-model-len "${MAX_MODEL_LEN:-196608}" \
+    --max-num-batched-tokens "${MAX_BATCHED_TOKENS:-16384}" \
+    --max-num-seqs "${MAX_NUM_SEQS:-16}" \
+    --gpu-memory-utilization "${GPU_MEMORY_UTILIZATION:-0.85}" \
     --block-size 128 \
     --quantization ascend \
     --trust-remote-code \

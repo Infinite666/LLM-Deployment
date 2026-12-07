@@ -3,8 +3,8 @@ set -e
 
 : "${MODEL_PATH:?Set MODEL_PATH before running}"
 : "${UCM_CONFIG_FILE:?Set UCM_CONFIG_FILE before running}"
-if [ ! -r "$UCM_CONFIG_FILE" ]; then
-    echo "UCM configuration file is not readable: $UCM_CONFIG_FILE" >&2
+if [ ! -f "$UCM_CONFIG_FILE" ] || [ ! -r "$UCM_CONFIG_FILE" ]; then
+    echo "UCM_CONFIG_FILE must point to a readable regular file: $UCM_CONFIG_FILE" >&2
     exit 1
 fi
 
@@ -19,4 +19,5 @@ KV_TRANSFER_CONFIG="$(python3 -c 'import json, sys; print(json.dumps({
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 exec bash "$SCRIPT_DIR/launch.sh" \
     --enable-prefix-caching \
-    --kv-transfer-config "$KV_TRANSFER_CONFIG"
+    --kv-transfer-config "$KV_TRANSFER_CONFIG" \
+    "$@"
