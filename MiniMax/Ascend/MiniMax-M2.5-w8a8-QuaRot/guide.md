@@ -147,3 +147,26 @@ curl --fail-with-body "http://127.0.0.1:${SERVICE_PORT:-8000}/v1/completions" \
     -H 'Content-Type: application/json' \
     -d '{"model":"minimax","prompt":"1 + 1 =","max_tokens":16,"temperature":0}'
 ```
+
+### 关闭融合后 Triton 编译 SwiGLU 时拒绝 BF16
+
+本次 A5 部署在关闭融合算子以绕过 EZ1013 后，遇到 `Expected dtype ['fp16', 'fp32'] but got bf16`。堆栈确认 [W8A8 的 apply_gmm1_act_quant](https://github.com/vllm-project/vllm-ascend/blob/v0.30.0/vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L447-L469) 进入了 `elif HAS_TRITON` 分支，调用 `swiglu_quant.py` 中的 `_swiglu_quant_kernel`。该环境的 Triton 后端只接受 FP16 或 FP32 的指数运算输入，`tl.sigmoid(x1)` 收到 BF16 后编译失败。
+
+**仅在报错堆栈与上述路径一致时使用此补丁。** 保持 `fusion_ops_gmmswigluquant=false`，避免再次触发 EZ1013。无需把整个模型切换到 FP16。
+
+[v0.30.0 的内核](https://github.com/vllm-project/vllm-ascend/blob/v0.30.0/vllm_ascend/ops/triton/activation/swiglu_quant.py#L42) 直接调用 sigmoid。[上游主分支](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/ops/triton/activation/swiglu_quant.py#L42) 先将 sigmoid 的输入转换为 FP32。补丁沿用这一行改动，保留模型精度配置、TP8 和上面的融合开关，尚待 A5 实机验证。
+
+在容器的 `A5_single_node` 目录中，使用与 vLLM 相同的 Python 环境运行。先停止相关服务，确认打印的路径与堆栈一致。默认命令只检查文件。
+
+```Bash
+python3 patch_swiglu_bf16.py
+```
+
+确认匹配后再执行下列命令。补丁会修改该 Python 环境中所有服务共用的 vLLM-Ascend 源文件，并在同目录保留 `.pre-bf16-fix` 备份。启动脚本不会自动执行补丁。
+
+```Bash
+python3 patch_swiglu_bf16.py --apply
+python3 patch_swiglu_bf16.py
+```
+
+第二条命令应显示 `FP32 sigmoid cast already present`。重新启动原服务并按上节发送推理请求，确认 EZ1013 和 BF16 编译错误都未再出现。若需回退，停止服务后执行 `python3 patch_swiglu_bf16.py --restore`，再重新启动。
