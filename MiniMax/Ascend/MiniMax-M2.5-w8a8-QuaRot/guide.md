@@ -106,6 +106,8 @@ bash launch_with_ucm.sh
 EXECUTION_MODE=FULL_DECODE_ONLY bash launch.sh
 ```
 
+### 追加参数与服务检查
+
 两个入口都会将追加参数传给 `vllm serve`。例如，设置好上述模型和 UCM 路径后，可临时调整端口和上下文长度，并在当前 vLLM 版本支持时启用 MiniMax 推理解析器。
 
 ```Bash
@@ -118,3 +120,30 @@ SERVICE_PORT=8010 MAX_MODEL_LEN=32768 bash launch_with_ucm.sh \
 UCM 方式需要预先安装与 vLLM、vLLM-Ascend 和 A5 兼容的 UCM，并准备可读的 UCM YAML 配置及其存储后端。脚本启用 UCM patch 和前缀缓存；配置格式和环境要求参见 [UCM MiniMax 部署指南](https://ucm.readthedocs.io/en/v0.10.0/user-guide/model-tour/minimax/)。该指南的示例针对 M2.7 和 A2，不能视为本配置已验证。
 
 服务默认监听 `0.0.0.0:8000`，模型名为 `minimax`。启动后可通过 `curl --fail http://127.0.0.1:8000/health` 和 `curl --fail http://127.0.0.1:8000/v1/models` 检查服务。这些检查不能证明 UCM 缓存生效；请按照 [UCM 缓存验证指南](https://ucm.readthedocs.io/en/v0.10.0/user-guide/observability/verify-cache/)检查外部缓存命中与加载。
+
+### A5 排障记录：GroupedMatmulSwigluQuantWeightNZ 报 EZ1013
+
+在 `vllm-ascend:v0.30.0-a5` 镜像中使用 TP8、关闭 EP 启动 MiniMax-M2.5-w8a8-QuaRot 时，遇到以下报错。
+
+```text
+RuntimeError: call aclnnGroupedMatmulSwigluQuantWeightNZ failed
+Config_Error(EZ1013)
+```
+
+**判断依据**：如果后续日志还提示找不到算子的 JSON 配置或 `Failed to ParseDynamicKernels`，优先检查 CANN 算子包与 NPU 型号是否匹配，以及容器内 `ASCEND_OPP_PATH` 是否指向实际安装目录。仅凭错误码无法确认根因。参见 [950DT 同类问题 #19322](https://github.com/vllm-project/vllm-ascend/issues/19322)。
+
+**规避方法（待 A5 实机验证）**：普通和 UCM 入口共用 `A5_single_node/launch.sh`，已在原有 `--additional-config` 中加入以下开关，保留 CPU 绑核和 TP8。
+
+```json
+{"enable_cpu_binding":true,"ascend_fusion_config":{"fusion_ops_gmmswigluquant":false}}
+```
+
+该开关让 [v0.30.0 的 W8A8 MoE 实现](https://github.com/vllm-project/vllm-ascend/blob/v0.30.0/vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L380-L469) 绕过上述融合算子，可能增加显存占用或降低吞吐。
+
+**验证方法**：重启服务，确认启动日志中未再出现该算子报错。服务就绪后，在容器内发送一次推理请求，确认响应中有 `choices[0].text` 且非空。若仍失败，请保留首次报错前后的完整日志、NPU 型号及 CANN 和算子包版本。
+
+```Bash
+curl --fail-with-body "http://127.0.0.1:${SERVICE_PORT:-8000}/v1/completions" \
+    -H 'Content-Type: application/json' \
+    -d '{"model":"minimax","prompt":"1 + 1 =","max_tokens":16,"temperature":0}'
+```

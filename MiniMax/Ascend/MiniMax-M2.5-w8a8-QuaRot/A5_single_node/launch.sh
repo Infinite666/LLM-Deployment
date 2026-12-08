@@ -44,5 +44,5 @@ exec vllm serve "$MODEL_PATH" \
     --trust-remote-code \
     "${execution_args[@]}" \
     "${loader_args[@]}" \
-    --additional-config '{"enable_cpu_binding":true}' \
+    --additional-config '{"enable_cpu_binding":true,"ascend_fusion_config":{"fusion_ops_gmmswigluquant":false}}' \
     "$@"
