@@ -134,7 +134,9 @@ SERVICE_PORT=8010 MAX_MODEL_LEN=32768 bash launch_with_ucm.sh \
 
 ### 验证从 ASUStore 加载外部 KV 缓存
 
-同一服务进程内重复发送相同长前缀请求时，只要对应的 KV 块仍在 NPU 的 HBM 中，就会优先命中本地缓存。仅凭重复请求变快，无法判断是否从 ASUStore 读取了数据。本次部署的 vLLM 0.30.0 默认未开放 `/reset_prefix_cache`，该路由属于[开发模式接口](https://docs.vllm.ai/en/v0.30.0/serving/online_serving/)。验证时按以下步骤重启服务。
+同一服务进程内重复发送相同长前缀请求时，只要对应的 KV 块仍在 NPU 的 HBM 中，就会优先命中本地缓存。仅凭重复请求变快，无法判断是否从 ASUStore 读取了数据。
+
+在本次 vLLM 0.30.0 部署环境中，请求 `/reset_prefix_cache` 返回 HTTP 404，具体原因未验证。为排除 HBM 缓存命中的影响，按以下步骤重启服务并验证外部缓存加载。
 
 1. 用 `bash launch_with_ucm.sh` 启动服务，确认启动日志中的后端为 ASUStore。发送一条包含多个完整 KV 块的新长前缀请求，保存原始请求体，等到 UCM 日志或指标显示外部缓存写入完成。
 2. **停止并重启整个 vLLM 服务以清空 HBM 中的 KV 缓存，保留 ASUStore 的外部存储文件。** 重启时使用相同的模型、分词器、TP 配置、块大小和 UCM 存储路径。
