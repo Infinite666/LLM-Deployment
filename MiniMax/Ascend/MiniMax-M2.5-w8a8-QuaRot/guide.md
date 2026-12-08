@@ -86,7 +86,11 @@ export MODEL_PATH="<MODEL_PATH>"
 bash launch.sh
 ```
 
-使用 UCM + ASUStore 时，先安装兼容的 UCM，并在 YAML 配置文件中指定 ASUStore 后端及其存储目录。启动脚本启用 UCM patch 和前缀缓存。配置格式可参考 [UCM MiniMax 部署指南](https://ucm.readthedocs.io/en/v0.10.0/user-guide/model-tour/minimax/) 中的 M2.7 示例。
+**使用 UCM + ASUStore** 时，先按内网部署说明准备 UCM 和配置文件。
+
+1. 安装与 A5 镜像兼容且支持 ASUStore 的 UCM。若没有匹配的预编译包，需从源码编译安装。
+2. 无外网时，提前准备并离线安装所需的 Python 包和编译依赖。若从源码编译，在 UCM 的 CMake 配置阶段加入 `-DDOWNLOAD_DEPENDENCE=OFF`，关闭构建过程中的依赖自动下载。该开关不能替代离线安装依赖。
+3. 使用内网提供的 YAML 配置，确认 ASUStore 后端和存储目录与部署环境一致。将 `UCM_CONFIG_FILE` 指向容器内可读的配置文件。启动脚本会启用 UCM patch 和前缀缓存。
 
 ```Bash
 export MODEL_PATH="<MODEL_PATH>"
