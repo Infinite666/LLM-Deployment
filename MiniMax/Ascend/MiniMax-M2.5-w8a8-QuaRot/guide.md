@@ -154,7 +154,9 @@ curl --fail-with-body "http://127.0.0.1:${SERVICE_PORT:-8000}/v1/completions" \
 
 **仅在报错堆栈与上述路径一致时使用此补丁。** 保持 `fusion_ops_gmmswigluquant=false`，避免再次触发 EZ1013。无需把整个模型切换到 FP16。
 
-[v0.30.0 的内核](https://github.com/vllm-project/vllm-ascend/blob/v0.30.0/vllm_ascend/ops/triton/activation/swiglu_quant.py#L42) 直接调用 sigmoid。[上游主分支](https://github.com/vllm-project/vllm-ascend/blob/main/vllm_ascend/ops/triton/activation/swiglu_quant.py#L42) 先将 sigmoid 的输入转换为 FP32。补丁沿用这一行改动，保留模型精度配置、TP8 和上面的融合开关，尚待 A5 实机验证。
+[v0.30.0 的内核](https://github.com/vllm-project/vllm-ascend/blob/v0.30.0/vllm_ascend/ops/triton/activation/swiglu_quant.py#L42) 直接调用 `tl.sigmoid(x1)`。vLLM-Ascend 于 2026 年 10 月 26 日将 [PR #19519](https://github.com/vllm-project/vllm-ascend/pull/19519) 合入主分支（[提交 06aac45](https://github.com/vllm-project/vllm-ascend/commit/06aac4532fc338f4db85c4cc71a0d84074de5f15)）。本项目的 `patch_swiglu_bf16.py` 将这行修复回移到 v0.30.0，改用 `tl.sigmoid(x1.to(tl.float32))`，保留输出类型和 TP8 配置。
+
+上游在 Triton Ascend 3.6.0 环境中验证了该修复，A2 和 A5（950PR）各通过 116 项 SwiGLU 和 MoE 测试。上游 A5 测试使用 vLLM 0.31.0。本项目的 `v0.30.0-a5` 镜像与 MiniMax-M2.5 W8A8 组合仍需端到端推理验证。
 
 在容器的 `A5_single_node` 目录中，使用与 vLLM 相同的 Python 环境运行。先停止相关服务，确认打印的路径与堆栈一致。默认命令只检查文件。
 
