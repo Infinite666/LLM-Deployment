@@ -68,7 +68,16 @@ bash run_proxy.sh
 
 ## A5 单机部署
 
-以下脚本在单节点上同时执行 Prefill 和 Decode，无需 EAGLE 权重或 PD Proxy。普通模式和 UCM 模式均使用 TP8 和 Ascend W8A8 量化，默认关闭专家并行（EP）。参数参考本项目的 MiniMax A2 配置及 DeepSeek A5 单机配置，**尚未在 A5 上验证**。请确认安装的 CANN、vLLM 和 vLLM-Ascend 版本支持 A5、该权重及所选参数，并根据显存和业务需求调整上下文长度、并发数等配置。
+**A5 单机实测通过。** 在 Ascend 950PR、CANN 9.2.1 和 `vllm-ascend:v0.30.0-a5` 镜像上，MiniMax-M2.5-w8a8-QuaRot 已通过以下两种模式的启动和推理验证。
+
+| 部署模式 | 启动脚本 | 实测结果 |
+|---|---|---|
+| 无 UCM | `launch.sh` | 服务正常启动，推理成功 |
+| UCM + ASUStore | `launch_with_ucm.sh` | 服务正常启动，推理成功 |
+
+两种模式均在单节点上执行 Prefill 和 Decode，使用 TP8、DP1 和 Ascend W8A8 量化，关闭专家并行（EP），无需 EAGLE 权重或 PD Proxy。实测时关闭了 GMM SwiGLU 量化融合，并应用了下文的 BF16 补丁。启动脚本已包含融合开关，**BF16 补丁需在受影响的容器中单独应用**。
+
+### 启动服务
 
 进入 `A5_single_node` 目录后，不使用 UCM：
 
@@ -77,7 +86,7 @@ export MODEL_PATH="<MODEL_PATH>"
 bash launch.sh
 ```
 
-使用 UCM：
+使用 UCM + ASUStore 时，先安装兼容的 UCM，并在 YAML 配置文件中指定 ASUStore 后端及其存储目录。启动脚本启用 UCM patch 和前缀缓存。配置格式可参考 [UCM MiniMax 部署指南](https://ucm.readthedocs.io/en/v0.10.0/user-guide/model-tour/minimax/) 中的 M2.7 示例。
 
 ```Bash
 export MODEL_PATH="<MODEL_PATH>"
@@ -117,9 +126,17 @@ SERVICE_PORT=8010 MAX_MODEL_LEN=32768 bash launch_with_ucm.sh \
 
 使用自定义端口时，下面的健康检查也要使用相同端口。
 
-UCM 方式需要预先安装与 vLLM、vLLM-Ascend 和 A5 兼容的 UCM，并准备可读的 UCM YAML 配置及其存储后端。脚本启用 UCM patch 和前缀缓存；配置格式和环境要求参见 [UCM MiniMax 部署指南](https://ucm.readthedocs.io/en/v0.10.0/user-guide/model-tour/minimax/)。该指南的示例针对 M2.7 和 A2，不能视为本配置已验证。
+服务默认监听 `0.0.0.0:8000`，模型名为 `minimax`。启动后可通过 `curl --fail http://127.0.0.1:8000/health` 和 `curl --fail http://127.0.0.1:8000/v1/models` 检查服务。验证外部缓存加载还需要检查 UCM 的命中和加载记录。
 
-服务默认监听 `0.0.0.0:8000`，模型名为 `minimax`。启动后可通过 `curl --fail http://127.0.0.1:8000/health` 和 `curl --fail http://127.0.0.1:8000/v1/models` 检查服务。这些检查不能证明 UCM 缓存生效；请按照 [UCM 缓存验证指南](https://ucm.readthedocs.io/en/v0.10.0/user-guide/observability/verify-cache/)检查外部缓存命中与加载。
+### 验证从 ASUStore 加载外部 KV 缓存
+
+同一服务进程内重复发送相同长前缀请求时，只要对应的 KV 块仍在 NPU 的 HBM 中，就会优先命中本地缓存。仅凭重复请求变快，无法判断是否从 ASUStore 读取了数据。本次部署的 vLLM 0.30.0 默认未开放 `/reset_prefix_cache`，该路由属于[开发模式接口](https://docs.vllm.ai/en/v0.30.0/serving/online_serving/)。验证时按以下步骤重启服务。
+
+1. 用 `bash launch_with_ucm.sh` 启动服务，确认启动日志中的后端为 ASUStore。发送一条包含多个完整 KV 块的新长前缀请求，保存原始请求体，等到 UCM 日志或指标显示外部缓存写入完成。
+2. **停止并重启整个 vLLM 服务以清空 HBM 中的 KV 缓存，保留 ASUStore 的外部存储文件。** 重启时使用相同的模型、分词器、TP 配置、块大小和 UCM 存储路径。
+3. 服务就绪后，首次使用该前缀时原样重放保存的请求。按请求 ID 核对 UCM 日志，预期本地命中为零（`hit hbm: 0`）、外部命中大于零（`hit external`），且有对应的 KV 加载完成记录。也可在无其他请求时核对加载字节数是否增加。
+
+若只有 HBM 命中，或外部命中后没有完成加载，不能据此确认 ASUStore 缓存已被复用。排查时参见 [UCM 缓存命中与加载说明](https://ucm.readthedocs.io/en/latest/reference/troubleshooting/)。
 
 ### A5 排障记录：GroupedMatmulSwigluQuantWeightNZ 报 EZ1013
 
@@ -132,7 +149,7 @@ Config_Error(EZ1013)
 
 **判断依据**：如果后续日志还提示找不到算子的 JSON 配置或 `Failed to ParseDynamicKernels`，优先检查 CANN 算子包与 NPU 型号是否匹配，以及容器内 `ASCEND_OPP_PATH` 是否指向实际安装目录。仅凭错误码无法确认根因。参见 [950DT 同类问题 #19322](https://github.com/vllm-project/vllm-ascend/issues/19322)。
 
-**规避方法（待 A5 实机验证）**：普通和 UCM 入口共用 `A5_single_node/launch.sh`，已在原有 `--additional-config` 中加入以下开关，保留 CPU 绑核和 TP8。
+**950PR 实测有效。** 在 CANN 9.2.1 和 `vllm-ascend:v0.30.0-a5` 环境中，设置 `fusion_ops_gmmswigluquant=false` 后未再触发该算子的 EZ1013。配合下节的 BF16 补丁，服务可正常启动并完成推理。两种模式共用的 `A5_single_node/launch.sh` 已将该设置加入 `--additional-config`，保留 CPU 绑核和 TP8。
 
 ```json
 {"enable_cpu_binding":true,"ascend_fusion_config":{"fusion_ops_gmmswigluquant":false}}
@@ -156,7 +173,9 @@ curl --fail-with-body "http://127.0.0.1:${SERVICE_PORT:-8000}/v1/completions" \
 
 [v0.30.0 的内核](https://github.com/vllm-project/vllm-ascend/blob/v0.30.0/vllm_ascend/ops/triton/activation/swiglu_quant.py#L42) 直接调用 `tl.sigmoid(x1)`。vLLM-Ascend 于 2026 年 10 月 26 日将 [PR #19519](https://github.com/vllm-project/vllm-ascend/pull/19519) 合入主分支（[提交 06aac45](https://github.com/vllm-project/vllm-ascend/commit/06aac4532fc338f4db85c4cc71a0d84074de5f15)）。本项目的 `patch_swiglu_bf16.py` 将这行修复回移到 v0.30.0，改用 `tl.sigmoid(x1.to(tl.float32))`，保留输出类型和 TP8 配置。
 
-上游在 Triton Ascend 3.6.0 环境中验证了该修复，A2 和 A5（950PR）各通过 116 项 SwiGLU 和 MoE 测试。上游 A5 测试使用 vLLM 0.31.0。本项目的 `v0.30.0-a5` 镜像与 MiniMax-M2.5 W8A8 组合仍需端到端推理验证。
+**本项目实机验证通过。** 在 950PR、CANN 9.2.1 和 `vllm-ascend:v0.30.0-a5` 环境中应用 `patch_swiglu_bf16.py` 后，SwiGLU 的 BF16 编译错误消失，MiniMax-M2.5 W8A8 服务可正常启动并完成推理。
+
+上游在 Triton Ascend 3.6.0 环境中验证了该修复，A2 和 A5（950PR）各通过 116 项 SwiGLU 和 MoE 测试。上游 A5 测试使用 vLLM 0.31.0。
 
 在容器的 `A5_single_node` 目录中，使用与 vLLM 相同的 Python 环境运行。先停止相关服务，确认打印的路径与堆栈一致。默认命令只检查文件。
 
