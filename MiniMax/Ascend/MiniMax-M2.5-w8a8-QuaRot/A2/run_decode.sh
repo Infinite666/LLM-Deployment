@@ -21,7 +21,7 @@ export HCCL_BUFFSIZE=2048
 export HCCL_OP_EXPANSION_MODE="AIV"
 export PYTORCH_NPU_ALLOC_CONF=expandable_segments:True
 export OMP_NUM_THREADS=1
-echo performance | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
+# echo performance | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
 sysctl -w vm.swappiness=0
 sysctl -w kernel.numa_balancing=0
 sysctl kernel.sched_migration_cost_ns=50000
@@ -59,6 +59,6 @@ vllm serve "$MODEL_PATH" \
         "engine_id": "1",
         "kv_connector_extra_config": {
              "use_ascend_direct": true,
-             "prefill": {"tp_size": 8},
-             "decode":  {"tp_size": 8}
+             "prefill": {"dp_size": 1, "tp_size": 8},
+             "decode":  {"dp_size": 1, "tp_size": 8}
         }}'

@@ -8,6 +8,7 @@ unset http_proxy https_proxy ftp_proxy
 : "${LOCAL_IP:?Set LOCAL_IP before running}"
 : "${NIC_NAME:?Set NIC_NAME before running}"
 : "${MODEL_PATH:?Set MODEL_PATH before running}"
+: "${EAGLE_PATH:?Set EAGLE_PATH before running}"
 SERVICE_PORT="${SERVICE_PORT:-7000}"
 KV_PORT="${KV_PORT:-35880}"
 
@@ -20,7 +21,7 @@ export HCCL_BUFFSIZE=1024
 export HCCL_OP_EXPANSION_MODE="AIV"
 export PYTORCH_NPU_ALLOC_CONF=expandable_segments:True
 export OMP_NUM_THREADS=1
-echo performance | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
+# echo performance | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
 sysctl -w vm.swappiness=0
 sysctl -w kernel.numa_balancing=0
 sysctl kernel.sched_migration_cost_ns=50000
@@ -47,6 +48,7 @@ vllm serve "$MODEL_PATH" \
     --gpu-memory-utilization 0.85 \
     --quantization ascend \
     --enforce-eager \
+    --speculative_config '{"method": "eagle3", "model": "'"$EAGLE_PATH"'", "num_speculative_tokens": 1}' \
     --additional-config '{"enable_cpu_binding":true}' \
     --kv-transfer-config \
         '{"kv_connector": "MooncakeConnectorV1",
@@ -55,6 +57,6 @@ vllm serve "$MODEL_PATH" \
         "engine_id": "0",
         "kv_connector_extra_config": {
              "use_ascend_direct": true,
-             "prefill": {"tp_size": 8},
-             "decode":  {"tp_size": 8}
+             "prefill": {"dp_size": 1, "tp_size": 8},
+             "decode":  {"dp_size": 1, "tp_size": 8}
         }}'
