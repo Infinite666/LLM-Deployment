@@ -9,16 +9,15 @@ unset http_proxy https_proxy ftp_proxy
 : "${MODEL_PATH:?Set MODEL_PATH before running}"
 KV_PORT="${KV_PORT:-30000}"
 
+export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}/usr/local/lib/"
 export HCCL_IF_IP="$LOCAL_IP"
 export GLOO_SOCKET_IFNAME="$NIC_NAME"
 export TP_SOCKET_IFNAME="$NIC_NAME"
 export HCCL_SOCKET_IFNAME="$NIC_NAME"
-
-export VLLM_USE_V2_MODEL_RUNNER=1
-export VLLM_ENGINE_READY_TIMEOUT_S=36000
+export VLLM_USE_V2_MODEL_RUNNER=0
+export VLLM_ENGINE_READY_TIMEOUT_S=360000
 export HCCL_BUFFSIZE=1024
 export HCCL_CONNECT_TIMEOUT=1200
-export HCCL_INTRA_ROCE_ENABLE=1
 export HCCL_OP_EXPANSION_MODE="AIV"
 export PYTORCH_NPU_ALLOC_CONF=expandable_segments:True
 export ASCEND_RT_VISIBLE_DEVICES=$1
@@ -46,16 +45,15 @@ vllm serve "$MODEL_PATH" \
     --tool-call-parser deepseek_v41 \
     --enable-auto-tool-choice \
     --safetensors-load-strategy lazy \
-    --gpu-memory-utilization 0.97 \
+    --gpu-memory-utilization 0.9 \
     --quantization ascend \
     --enforce-eager \
-    --swa-bounded-replay \
     --enable-prefix-caching \
     --engram-config '{"cpu_offload":true,"dp_shared_memory":true}' \
     --additional-config '{
         "enable_cpu_binding":true,
-        "enable_fused_mc2":1,
-        "enable_flashcomm1":false,
+        "enable_dsa_cp":true,
+        "enable_flashcomm1":true,
         "enable_shared_expert_dp":true
     }' \
     --kv-transfer-config '{
@@ -64,7 +62,7 @@ vllm serve "$MODEL_PATH" \
         "kv_port":'"$KV_PORT"',
         "engine_id":"0",
         "kv_connector_extra_config":{
-            "prefill":{"dp_size":2,"tp_size":1},
+            "prefill":{"dp_size":2,"tp_size":1,"pcp_size":4},
             "decode":{"dp_size":8,"tp_size":1}
         }
     }'

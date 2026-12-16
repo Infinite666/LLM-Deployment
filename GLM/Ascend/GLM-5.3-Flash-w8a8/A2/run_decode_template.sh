@@ -14,9 +14,8 @@ export GLOO_SOCKET_IFNAME="$NIC_NAME"
 export TP_SOCKET_IFNAME="$NIC_NAME"
 export HCCL_SOCKET_IFNAME="$NIC_NAME"
 export VLLM_HOST_IP="$LOCAL_IP"
-
 export PYTORCH_NPU_ALLOC_CONF=expandable_segments:True,pin_memory_expandable_segments:True
-export VLLM_USE_V2_MODEL_RUNNER=1
+export VLLM_USE_V2_MODEL_RUNNER=0
 export HCCL_OP_EXPANSION_MODE=AIV
 export HCCL_BUFFSIZE=1024
 export VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS=30000
@@ -30,11 +29,11 @@ export OMP_NUM_THREADS=10
 # one node never share host/NPU socket ports.
 export HCCL_HOST_SOCKET_PORT_RANGE="$((60000 + $4 * 100))-$((60099 + $4 * 100))"
 export HCCL_NPU_SOCKET_PORT_RANGE="$((60000 + $4 * 100))-$((60099 + $4 * 100))"
+export ASCEND_RT_VISIBLE_DEVICES="$1"
 export PYTHONHASHSEED=0
 export PYTHONPATH="/usr/local/python3.12.13/lib/python3.12/site-packages:${PYTHONPATH:-}"
 
 exec vllm serve "$MODEL_PATH" \
-  --device-ids "$1" \
   --host 0.0.0.0 \
   --port "$2" \
   --data-parallel-size "$3" \
@@ -49,31 +48,20 @@ exec vllm serve "$MODEL_PATH" \
   --served-model-name glm \
   --safetensors-load-strategy prefetch \
   --max-model-len 1048576 \
-  --max-num-seqs 40 \
-  --max-num-batched-tokens 240 \
+  --max-num-seqs 60 \
+  --max-num-batched-tokens 192 \
   --trust-remote-code \
   --quantization ascend \
   --kv-cache-dtype int8 \
   --attention_config.indexer_kv_dtype int8 \
-  --gpu-memory-utilization 0.92 \
+  --gpu-memory-utilization 0.9 \
   --async-scheduling \
   --tool-call-parser glm47 \
   --reasoning-parser glm47 \
   --enable-auto-tool-choice \
   --compilation-config '{"cudagraph_mode": "FULL_DECODE_ONLY"}' \
-  --speculative-config '{"num_speculative_tokens": 3, "method": "deepseek_mtp", "enforce_eager": false}' \
-  --additional-config '{
-    "enable_shared_expert_dp": true,
-    "scheduler_config": {
-      "recompute_scheduler_enable": true
-    },
-    "enable_flashcomm1": false,
-    "ascend_compilation_config": {
-      "enable_npugraph_ex": true,
-      "enable_static_kernel": false,
-      "enable_super_kernel": false
-    }
-  }' \
+  --speculative-config '{"num_speculative_tokens": 5, "method": "deepseek_mtp", "enforce_eager": false}' \
+  --additional-config '{"mc2_comm_alg": "hierarchy","multistream_overlap_shared_expert": true, "ascend_compilation_config": {"enable_static_kernel": true}}' \
   --kv-transfer-config '{
     "kv_connector": "MooncakeConnectorV2",
     "kv_role": "kv_consumer",
@@ -81,7 +69,7 @@ exec vllm serve "$MODEL_PATH" \
     "kv_port": '"$KV_PORT"',
     "kv_connector_extra_config": {
       "use_ascend_direct": true,
-      "prefill": {"pcp_size": 8},
+      "prefill": {"tp_size": 8},
       "decode": {"dp_size": 8}
     }
   }' \
