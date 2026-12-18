@@ -8,14 +8,14 @@ set -e
 : "${DECODE_PORT:?Set DECODE_PORT before running}"
 
 # Proxy listening address and port
-: "${PROXY_HOST:?Set PROXY_HOST before running}"
+: "${PROXY_IP:?Set PROXY_IP before running}"
 : "${PROXY_PORT:?Set PROXY_PORT before running}"
 
 VLLM_ASCEND_DIR="${VLLM_ASCEND_DIR:-/vllm-workspace/vllm-ascend}"
 cd -- "$VLLM_ASCEND_DIR/examples/disaggregated_prefill_v1"
 
 exec python3 load_balance_proxy_layerwise_server_example.py \
-    --host "$PROXY_HOST" \
+    --host "$PROXY_IP" \
     --port "$PROXY_PORT" \
     --prefiller-hosts "$PREFILL_IP" \
     --prefiller-ports "$PREFILL_PORT" \
