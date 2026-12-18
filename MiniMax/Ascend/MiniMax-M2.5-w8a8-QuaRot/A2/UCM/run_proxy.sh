@@ -4,8 +4,8 @@ set -e
 # Backend addresses and ports
 : "${PREFILL_IP:?Set PREFILL_IP before running}"
 : "${DECODE_IP:?Set DECODE_IP before running}"
-PREFILL_PORT="${PREFILL_PORT:-7000}"
-DECODE_PORT="${DECODE_PORT:-7100}"
+: "${PREFILL_PORT:?Set PREFILL_PORT before running}"
+: "${DECODE_PORT:?Set DECODE_PORT before running}"
 
 # Proxy listening address and port
 : "${PROXY_HOST:?Set PROXY_HOST before running}"
